@@ -1,0 +1,56 @@
+{
+  "classes": [
+    "Normal",
+    "Balourd",
+    "Désalignement",
+    "Défaut de roulement",
+    "Jeu mécanique"
+  ],
+  "test_windows": 1500,
+  "unknown_windows": 300,
+  "accuracy_float": 0.9553333333333334,
+  "accuracy_int8": 0.9566666666666667,
+  "f1_macro_int8": 0.956602799815505,
+  "int8_vs_float_agreement": 0.996,
+  "false_alarm_rate_known": 0.0026666666666666666,
+  "unknown_detection_rate": 0.8833333333333333,
+  "confusion_int8": [
+    [
+      269,
+      12,
+      12,
+      7,
+      0
+    ],
+    [
+      17,
+      283,
+      0,
+      0,
+      0
+    ],
+    [
+      8,
+      1,
+      290,
+      0,
+      1
+    ],
+    [
+      4,
+      2,
+      1,
+      293,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      300
+    ]
+  ],
+  "weights_bytes_int8": 1148,
+  "weights_bytes_float32": 4244
+}
