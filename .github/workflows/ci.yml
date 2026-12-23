@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  model-and-c-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt ruff
+      - run: ruff check .
+      - name: Tests (simulateur, modèle int8, parité C / Python, trame série, ONNX)
+        run: make test
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+      - name: Cross-compilation NUCLEO-F401RE
+        run: make firmware
+      - name: Même code exécuté sur Cortex-M4F émulé, comparé au PC
+        run: make qemu-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evai_nucleo
+          path: firmware/build/evai_nucleo.*
