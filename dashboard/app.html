@@ -1,0 +1,469 @@
+<title>VibraEdge</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Mise en page : poste de contrôle d'une machine tournante. Un bandeau d'état en tête, les signaux au centre,
+   la chaîne de traitement de la carte en pied de page. Interface sombre assumée, pensée pour un écran de salon. */
+:root {
+  color-scheme: dark;
+  --ground: #0c1217;        /* fond d'atelier, gris bleuté */
+  --panel: #131b22;
+  --panel-2: #18222b;
+  --rule: #243340;
+  --ink: #e4ecf1;
+  --ink-2: #93a7b4;
+  --ink-3: #5f7482;
+  --trace: #5fd3c6;         /* trace de l'oscilloscope */
+  --trace-glow: rgba(95, 211, 198, .28);
+  --s0: #3ddc97; --s1: #f5a524; --s2: #ff8a4c; --s3: #ff5d73; --s4: #e9d24a; --s5: #b18cff;
+  --font-display: "Barlow Semi Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body: "Barlow", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-data: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.45 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 28px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 14px; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+.label { font: 500 11px/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+
+/* En-tête */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand svg { flex: none; }
+.brand h1 { font-size: 26px; letter-spacing: .01em; }
+.brand p { margin: 0; color: var(--ink-2); font-size: 13px; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 3px; }
+.seg button { border: 0; background: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+.status-line { font-size: 12px; color: var(--ink-3); }
+
+/* Bandeau d'état */
+.hero {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; position: relative;
+}
+.hero::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--state, var(--s0)); transition: background .3s; }
+.state { padding: 20px 22px 20px 30px; display: grid; gap: 6px; align-content: center; min-width: 0; }
+.state .word {
+  font: 700 clamp(40px, 7vw, 72px)/0.95 var(--font-display); letter-spacing: -.01em; color: var(--state, var(--s0));
+  transition: color .3s; text-wrap: balance;
+}
+.state .why { color: var(--ink-2); font-size: 15px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.chip { font: 500 12px/1 var(--font-data); padding: 6px 9px; border-radius: 999px; background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--rule); }
+.gauges { display: grid; grid-template-columns: 1fr 1fr; border-left: 1px solid var(--rule); }
+.gauge { padding: 16px 14px; display: grid; gap: 6px; justify-items: center; align-content: center; text-align: center; }
+.gauge + .gauge { border-left: 1px solid var(--rule); }
+.gauge svg { width: 100%; max-width: 170px; height: auto; }
+.gauge .big { font: 500 26px/1 var(--font-data); }
+.gauge small { color: var(--ink-3); font-size: 12px; }
+
+/* Signaux */
+.grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px 16px; display: grid; gap: 10px; min-width: 0; }
+.card header { gap: 8px; }
+.card h2 { font-size: 18px; }
+.card .hint { font-size: 12px; color: var(--ink-3); }
+canvas { width: 100%; display: block; }
+.scope { aspect-ratio: 16 / 5; max-width: 100%; background:
+  linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 25%,
+  linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 10% 100%; border-radius: 6px; border: 1px solid var(--rule); }
+.spectrum { aspect-ratio: 16 / 6; max-width: 100%; }
+.col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+
+.probs { display: grid; gap: 9px; }
+.prob { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 3.6em; align-items: center; gap: 10px; font-size: 14px; }
+.prob .bar { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
+.prob .bar i { display: block; height: 100%; width: 0; border-radius: 5px; transition: width .12s ease-out; }
+.prob .v { text-align: right; color: var(--ink-2); font-size: 13px; }
+
+.timeline { display: grid; grid-template-columns: repeat(48, minmax(0, 1fr)); gap: 2px; height: 30px; }
+.timeline span { border-radius: 2px; background: var(--panel-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--ink-2); }
+.legend b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.scen { display: flex; flex-wrap: wrap; gap: 8px; }
+.scen button {
+  border: 1px solid var(--rule); background: var(--panel-2); border-radius: 8px; padding: 8px 11px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; font-size: 14px;
+}
+.scen button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.scen button[aria-pressed="true"] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.scen .tour { color: var(--ink-2); }
+
+dl.spec { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; font-size: 13.5px; }
+dl.spec dt { color: var(--ink-3); }
+dl.spec dd { margin: 0; text-align: right; font-family: var(--font-data); font-size: 12.5px; color: var(--ink); }
+
+/* Chaîne de traitement */
+.chain { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.step { position: relative; background: var(--panel-2); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 10px 9px; min-width: 0; }
+.step b { display: block; font: 600 14px/1.15 var(--font-display); }
+.step span { display: block; font: 12px/1.3 var(--font-data); color: var(--ink-2); margin-top: 3px; overflow-wrap: anywhere; }
+.step.on { border-color: var(--trace); box-shadow: 0 0 0 1px var(--trace), 0 0 18px var(--trace-glow); }
+.note { font-size: 12.5px; color: var(--ink-3); }
+.note code { font-family: var(--font-data); color: var(--ink-2); }
+.toast { font-size: 13px; color: var(--s1); }
+
+@media (max-width: 900px) {
+  .hero, .grid { grid-template-columns: minmax(0, 1fr); }
+  .gauges { border-left: 0; border-top: 1px solid var(--rule); }
+  .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+        <rect x="9" y="9" width="26" height="26" rx="4" fill="none" stroke="#5fd3c6" stroke-width="2"></rect>
+        <path d="M4 15h5M4 22h5M4 29h5M35 15h5M35 22h5M35 29h5M15 4v5M22 4v5M29 4v5M15 35v5M22 35v5M29 35v5" stroke="#5fd3c6" stroke-width="2" stroke-linecap="round"></path>
+        <path d="M13 23 l3 -5 l3 9 l3 -12 l3 10 l3 -4 l3 2" fill="none" stroke="#e4ecf1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"></path>
+      </svg>
+      <div>
+        <h1>VibraEdge</h1>
+        <p>Diagnostic vibratoire par IA embarquée sur STM32 · NUCLEO-F401RE + LSM6DSO</p>
+      </div>
+    </div>
+    <div style="display:grid;gap:6px;justify-items:end">
+      <div class="seg" role="group" aria-label="Source des données">
+        <button id="src-demo" aria-pressed="true">Démo</button>
+        <button id="src-usb" aria-pressed="false">Carte STM32 (USB)</button>
+      </div>
+      <div class="status-line" id="status">Rejeu des trames du firmware, calculées par son code C</div>
+    </div>
+  </header>
+
+  <section class="hero" id="hero" aria-live="polite">
+    <div class="state">
+      <span class="label">État de la machine</span>
+      <div class="word" id="state-word">Normal</div>
+      <div class="why" id="state-why">Machine saine</div>
+      <div class="chips">
+        <span class="chip" id="chip-conf">confiance 99 %</span>
+        <span class="chip" id="chip-rms">0 mg eff.</span>
+        <span class="chip" id="chip-win">fenêtre n° 0</span>
+        <span class="chip" id="chip-truth">scénario : normal</span>
+        <span class="chip" id="chip-us" hidden>inférence 0 ms</span>
+      </div>
+    </div>
+    <div class="gauges">
+      <div class="gauge">
+        <span class="label">Score d'anomalie</span>
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+          <path d="M14 86 A66 66 0 0 1 146 86" fill="none" stroke="#243340" stroke-width="12" stroke-linecap="round"></path>
+          <path id="g-anom" d="M14 86 A66 66 0 0 1 146 86" fill="none" stroke="#3ddc97" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"></path>
+          <line x1="80" y1="14" x2="80" y2="30" stroke="#e4ecf1" stroke-width="2"></line>
+          <text x="80" y="10" text-anchor="middle" font-size="9" fill="#93a7b4" font-family="JetBrains Mono, monospace">seuil</text>
+        </svg>
+        <div class="big num" id="anom">0.00</div>
+        <small>1,00 = seuil des défauts inconnus</small>
+      </div>
+      <div class="gauge">
+        <span class="label">Niveau vibratoire</span>
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+          <path d="M14 86 A66 66 0 0 1 146 86" fill="none" stroke="#243340" stroke-width="12" stroke-linecap="round"></path>
+          <path id="g-load" d="M14 86 A66 66 0 0 1 146 86" fill="none" stroke="#5fd3c6" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"></path>
+        </svg>
+        <div class="big num" id="rmsbig">0 mg</div>
+        <small id="infer-sub">valeur efficace, échelle 0 à 400 mg</small>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <header><h2>Accélération, axe Z</h2><span class="hint num">154 ms · 833 éch./s affichés · gravité retirée</span></header>
+        <canvas class="scope" id="scope" width="960" height="300" aria-label="Forme d'onde de l'accélération"></canvas>
+      </section>
+      <section class="card">
+        <header><h2>Spectre en 32 bandes</h2><span class="hint">ce que voit le réseau de neurones, 0 à 833 Hz</span></header>
+        <canvas class="spectrum" id="spec" width="960" height="360" aria-label="Énergie par bande de fréquence"></canvas>
+      </section>
+    </div>
+    <div class="col">
+      <section class="card">
+        <header><h2>Sortie du réseau int8</h2><span class="hint">38 → 24 → 5</span></header>
+        <div class="probs" id="probs"></div>
+      </section>
+      <section class="card">
+        <header><h2>Injecter un état</h2><span class="hint">mode démo</span></header>
+        <div class="scen" id="scen"></div>
+        <div class="toast" id="toast" hidden></div>
+      </section>
+      <section class="card">
+        <header><h2>Historique</h2><span class="hint">48 dernières fenêtres, soit 15 s</span></header>
+        <div class="timeline" id="timeline"></div>
+        <div class="legend" id="legend"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card">
+    <header><h2>Chaîne de traitement sur le microcontrôleur</h2><span class="hint">une fenêtre toutes les 307 ms</span></header>
+    <div class="chain" id="chain">
+      <div class="step"><b>Capteur</b><span>LSM6DSO · I²C 400 kHz · 1 667 Hz · ±4 g</span></div>
+      <div class="step"><b>FIFO</b><span>mode continu, 512 échantillons</span></div>
+      <div class="step"><b>FFT</b><span>Hann · 512 points · float32 FPU</span></div>
+      <div class="step"><b>Caractéristiques</b><span>32 bandes · crête · kurtosis · asymétrie</span></div>
+      <div class="step"><b>Réseau int8</b><span>1,1 Ko de poids · accum. int32</span></div>
+      <div class="step"><b>Anomalie</b><span>distance aux 5 états appris</span></div>
+      <div class="step"><b>Trame USART</b><span>JSON · 115 200 bauds · LED LD2</span></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <header><h2>Validation</h2><span class="hint">jeu de test indépendant, généré par un autre tirage</span></header>
+      <dl class="spec" id="metrics"></dl>
+    </section>
+    <section class="card">
+      <header><h2>Matériel et empreinte</h2></header>
+      <dl class="spec">
+        <dt>Microcontrôleur</dt><dd>STM32F401RE · Cortex-M4F 84 MHz</dd>
+        <dt>Capteur</dt><dd>LSM6DSO sur X-NUCLEO-IKS01A3</dd>
+        <dt>Liaisons</dt><dd>I²C1 PB8/PB9 · USART2 PA2/PA3</dd>
+        <dt>Firmware</dt><dd>22 Ko de flash · 11 Ko de RAM</dd>
+        <dt>Modèle exporté</dt><dd>ONNX pour STM32Cube.AI</dd>
+      </dl>
+    </section>
+  </div>
+  <p class="note" id="usb-note">Pour la carte réelle : flasher <code>evai_nucleo.bin</code>, ouvrir ce tableau de bord dans Chrome ou Edge depuis le dépôt, puis « Carte STM32 (USB) ».</p>
+</div>
+
+<script>
+const DEMO = /*DEMO_DATA*/null;
+const STATES = [
+  { name: "Normal", why: "Machine saine", c: "--s0" },
+  { name: "Balourd", why: "Pic à 1x la vitesse de rotation : masse excentrée", c: "--s1" },
+  { name: "Désalignement", why: "Pics à 2x et 3x : arbres mal alignés", c: "--s2" },
+  { name: "Défaut de roulement", why: "Chocs périodiques qui excitent une résonance, kurtosis élevé", c: "--s3" },
+  { name: "Jeu mécanique", why: "Harmoniques et demi-harmoniques, signal écrêté", c: "--s4" },
+  { name: "Défaut inconnu", why: "Signature hors du domaine appris : à faire expertiser", c: "--s5" },
+];
+const TRUTH = { normal: "normal", balourd: "balourd", desalignement: "désalignement", roulement: "roulement",
+  jeu: "jeu mécanique", pale: "défaut de pale, jamais appris" };
+const css = getComputedStyle(document.documentElement);
+const col = (v) => css.getPropertyValue(v).trim();
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/* Barres de probabilité, légende, boutons de scénario */
+const SHORT = ["Normal", "Balourd", "Désalignement", "Roulement", "Jeu mécanique"];
+const probRows = STATES.slice(0, 5).map((s, i) => {
+  const row = document.createElement("div");
+  row.className = "prob";
+  row.innerHTML = `<span>${SHORT[i]}</span><span class="bar"><i style="background:var(${s.c})"></i></span><span class="v num">0 %</span>`;
+  $("probs").appendChild(row);
+  return row;
+});
+STATES.forEach((s) => {
+  const l = document.createElement("span");
+  l.innerHTML = `<b style="background:var(${s.c})"></b>${s.name}`;
+  $("legend").appendChild(l);
+});
+const ticks = Array.from({ length: 48 }, () => $("timeline").appendChild(document.createElement("span")));
+const steps = [...document.querySelectorAll("#chain .step")];
+
+let mode = "demo", tour = true, segment = 0, cursor = 0, timer = null, history = [], scale = 120;
+
+const scenButtons = [];
+const mkScen = (label, colorVar, onClick, cls) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  if (cls) b.className = cls;
+  b.style.setProperty("--c", colorVar ? `var(${colorVar})` : "var(--trace)");
+  b.innerHTML = `<i></i>${label}`;
+  b.addEventListener("click", onClick);
+  $("scen").appendChild(b);
+  scenButtons.push(b);
+  return b;
+};
+const tourBtn = mkScen("Visite complète", null, () => { tour = true; cursor = 0; mark(); }, "tour");
+DEMO.segments.forEach((seg, i) => {
+  const s = STATES[i];
+  mkScen(s.name, s.c, () => { tour = false; segment = i; cursor = 0; mark(); });
+});
+function mark() {
+  scenButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(tour ? i === 0 : i === segment + 1)));
+}
+mark();
+
+/* Validation */
+const m = DEMO.metrics;
+const pct = (v) => `${fmt(v * 100, 1)} %`;
+$("metrics").innerHTML = `
+  <dt>Exactitude du réseau int8</dt><dd>${pct(m.accuracy_int8)} sur ${fmt(m.test_windows)} fenêtres</dd>
+  <dt>Accord int8 / float32</dt><dd>${pct(m.int8_vs_float_agreement)}</dd>
+  <dt>Défauts inconnus détectés</dt><dd>${pct(m.unknown_detection_rate)} sur ${fmt(m.unknown_windows)}</dd>
+  <dt>Fausses alertes d'anomalie</dt><dd>${pct(m.false_alarm_rate_known)}</dd>
+  <dt>Poids int8 / float32</dt><dd>${fmt(m.weights_bytes_int8)} o / ${fmt(m.weights_bytes_float32)} o</dd>
+  <dt>Cortex-M4F émulé (QEMU)</dt><dd>60 / 60 états identiques au PC</dd>`;
+
+/* Dessin */
+function drawScope(w) {
+  const cv = $("scope"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const peak = Math.max(60, ...w.map(Math.abs));
+  scale = scale * 0.8 + peak * 1.15 * 0.2;
+  g.lineWidth = 2.4; g.strokeStyle = col("--trace"); g.shadowColor = col("--trace-glow"); g.shadowBlur = 12;
+  g.beginPath();
+  w.forEach((v, i) => {
+    const x = (i / (w.length - 1)) * W, y = H / 2 - (v / scale) * (H / 2 - 12);
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.stroke(); g.shadowBlur = 0;
+  g.fillStyle = col("--ink-3"); g.font = "20px JetBrains Mono, monospace";
+  g.fillText(`±${fmt(Math.round(scale))} mg`, 12, 26);
+}
+const HZ = 1666.67 / 512;
+function drawSpectrum(b, colorVar) {
+  const cv = $("spec"), g = cv.getContext("2d"), W = cv.width, H = cv.height, padB = 40, padT = 18;
+  g.clearRect(0, 0, W, H);
+  const lo = -160, hi = 260, plotH = H - padB - padT, bw = W / 32;
+  const yOf = (v) => padT + plotH * (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo));
+  g.fillStyle = "rgba(255,93,115,.08)";                                 /* résonance excitée par les chocs de roulement */
+  g.fillRect((480 / 833) * W, padT, ((580 - 480) / 833) * W, plotH);
+  g.strokeStyle = col("--rule"); g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const y = padT + (plotH * k) / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const c = col(colorVar);
+  b.forEach((v, i) => {
+    const y = yOf(v);
+    const grad = g.createLinearGradient(0, y, 0, H - padB);
+    grad.addColorStop(0, c); grad.addColorStop(1, "rgba(19,27,34,0.15)");
+    g.fillStyle = grad;
+    g.fillRect(i * bw + 3, y, bw - 6, H - padB - y);
+  });
+  const marks = [[24.6, "1x"], [49.2, "2x"], [73.8, "3x"], [172.2, "pales 7x"], [530, "résonance"]];
+  g.font = "18px JetBrains Mono, monospace"; g.fillStyle = col("--ink-2"); g.strokeStyle = col("--ink-3");
+  marks.forEach(([f, t]) => {
+    const x = (f / 833) * W;
+    g.setLineDash([4, 5]); g.beginPath(); g.moveTo(x, padT); g.lineTo(x, H - padB); g.stroke(); g.setLineDash([]);
+    g.fillText(t, Math.min(W - g.measureText(t).width - 4, x + 5), padT + 16);
+  });
+  g.fillStyle = col("--ink-3");
+  [0, 200, 400, 600, 800].forEach((f) => {
+    const x = (f / 833) * W, t = `${f} Hz`;
+    g.fillText(t, Math.max(2, Math.min(W - g.measureText(t).width - 2, x - g.measureText(t).width / 2)), H - 12);
+  });
+}
+
+/* Une trame, qu'elle vienne de la démo ou du port série */
+let stepTimers = [];
+function show(fr) {
+  const st = Math.min(5, Math.max(0, fr.st)), s = STATES[st];
+  document.documentElement.style.setProperty("--state", `var(${s.c})`);
+  $("hero").style.setProperty("--state", `var(${s.c})`);
+  $("state-word").textContent = s.name;
+  $("state-why").textContent = s.why;
+  const best = Math.max(...fr.p);
+  $("chip-conf").textContent = st === 5 ? `réseau : ${STATES[fr.p.indexOf(best)].name.toLowerCase()} ?` : `confiance ${fmt(best / 10)} %`;
+  $("chip-rms").textContent = `${fmt(fr.rms)} mg eff.`;
+  $("chip-rms").hidden = true;
+  $("chip-win").textContent = `fenêtre n° ${fmt(fr.n)}`;
+  $("chip-truth").hidden = !fr.truth;
+  if (fr.truth) $("chip-truth").textContent = `scénario : ${TRUTH[fr.truth]}`;
+
+  const a = fr.a / 1000;
+  $("anom").textContent = fmt(a, 2);
+  const ga = $("g-anom");
+  ga.setAttribute("stroke-dasharray", `${Math.min(100, a * 50)} 100`);
+  ga.setAttribute("stroke", col(a >= 1 ? "--s5" : a >= 0.7 ? "--s1" : "--s0"));
+  $("rmsbig").textContent = `${fmt(fr.rms)} mg`;
+  $("g-load").setAttribute("stroke-dasharray", `${Math.min(100, fr.rms / 4)} 100`);
+  $("g-load").setAttribute("stroke", col(`${s.c}`));
+  $("chip-us").hidden = !(fr.us > 0);                        /* temps mesuré par le compteur DWT de la carte */
+  if (fr.us > 0) $("chip-us").textContent = `inférence ${fmt(fr.us / 1000, 2)} ms`;
+
+  fr.p.forEach((p, i) => {
+    probRows[i].querySelector("i").style.width = `${p / 10}%`;
+    probRows[i].querySelector(".v").textContent = `${fmt(p / 10)} %`;
+  });
+  history.push(st); if (history.length > 48) history.shift();
+  ticks.forEach((t, i) => {
+    const h = history[i - (48 - history.length)];
+    t.style.background = h === undefined ? "" : `var(${STATES[h].c})`;
+    t.title = h === undefined ? "" : STATES[h].name;
+  });
+  drawScope(fr.w);
+  drawSpectrum(fr.b, s.c);
+
+  stepTimers.forEach(clearTimeout);
+  steps.forEach((el) => el.classList.remove("on"));
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    stepTimers = steps.map((el, i) => setTimeout(() => {
+      steps.forEach((e) => e.classList.remove("on")); el.classList.add("on");
+    }, i * 34));
+  }
+}
+
+/* Mode démo */
+function tick() {
+  const L = DEMO.segment_len;
+  let idx;
+  if (tour) { idx = cursor % DEMO.frames.length; segment = Math.floor(idx / L); }
+  else idx = segment * L + (cursor % L);
+  cursor++;
+  show(DEMO.frames[idx]);
+}
+function startDemo() {
+  stopDemo(); mode = "demo"; timer = setInterval(tick, 330); tick();
+  $("src-demo").setAttribute("aria-pressed", "true"); $("src-usb").setAttribute("aria-pressed", "false");
+  $("status").textContent = "Rejeu des trames du firmware, calculées par son code C";
+  scenButtons.forEach((b) => (b.disabled = false));
+}
+function stopDemo() { if (timer) clearInterval(timer); timer = null; }
+
+/* Mode carte : Web Serial, une ligne JSON par fenêtre */
+async function startUsb() {
+  const toast = $("toast");
+  if (!("serial" in navigator)) {
+    toast.hidden = false;
+    toast.textContent = "La connexion USB demande Chrome ou Edge, avec ce tableau de bord ouvert depuis le dépôt (dashboard/index.html).";
+    return;
+  }
+  try {
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    stopDemo(); mode = "usb"; history = [];
+    $("src-demo").setAttribute("aria-pressed", "false"); $("src-usb").setAttribute("aria-pressed", "true");
+    $("status").textContent = "Carte connectée · 115 200 bauds";
+    toast.hidden = true;
+    scenButtons.forEach((b) => (b.disabled = true));
+    const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let k;
+      while ((k = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+        if (!line.startsWith("{")) continue;
+        try {
+          const fr = JSON.parse(line);
+          if (fr.err) $("status").textContent = fr.err;
+          else if (Array.isArray(fr.p)) show(fr);
+        } catch (e) { /* ligne incomplète au branchement */ }
+      }
+    }
+  } catch (e) {
+    toast.hidden = false;
+    toast.textContent = `Connexion impossible : ${e.message}. Vérifiez le câble USB et qu'aucun autre terminal n'utilise le port.`;
+    if (mode !== "demo") startDemo();
+  }
+}
+$("src-demo").addEventListener("click", startDemo);
+$("src-usb").addEventListener("click", startUsb);
+startDemo();
+</script>
